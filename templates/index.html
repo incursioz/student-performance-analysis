@@ -1,4 +1,284 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Performance Analysis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1>Student Performance Analysis</h1>
+        <p class="subtitle">Python + Flask Analytics Dashboard</p>
+      </div>
+      <form action="{{ url_for('reset_data') }}" method="POST">
+        <button type="submit" class="btn btn-secondary">Reset Sample Data</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if message %}
+      <div class="alert alert-success">{{ message }}</div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <!-- Summary KPI Cards -->
+    <section class="cards-grid">
+      <div class="card">
+        <span class="card-label">Total Students</span>
+        <strong class="card-value">{{ stats.total_students }}</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Class Average</span>
+        <strong class="card-value">{{ stats.class_average }}%</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Pass Rate (&ge; 40%)</span>
+        <strong class="card-value">{{ stats.pass_rate }}%</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Top Performer</span>
+        {% if stats.top_student %}
+          <strong class="card-value small">{{ stats.top_student.name }}</strong>
+          <span class="card-hint">{{ stats.top_student.average }}% ({{ stats.top_student.grade }})</span>
+        {% else %}
+          <strong class="card-value small">N/A</strong>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Key Insights Strip -->
+    <section class="insights-bar">
+      <div class="insight-item">
+        <span>Strongest Subject:</span>
+        <strong>{{ stats.best_subject }}</strong>
+      </div>
+      <div class="insight-item">
+        <span>Needs Class Focus:</span>
+        <strong>{{ stats.weakest_subject }}</strong>
+      </div>
+      <div class="insight-item">
+        <span>Avg Score (&ge; 75% Attendance):</span>
+        <strong>{{ stats.high_att_avg }}%</strong>
+      </div>
+      <div class="insight-item">
+        <span>Avg Score (&lt; 75% Attendance):</span>
+        <strong>{{ stats.low_att_avg }}%</strong>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="charts-grid">
+      <div class="panel">
+        <h2>Subject-wise Average Marks</h2>
+        <div class="chart-box">
+          <canvas id="subjectChart"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Grade Distribution</h2>
+        <div class="chart-box">
+          <canvas id="gradeChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add Student & Upload CSV -->
+    <section class="forms-grid">
+      <div class="panel">
+        <h2>Add New Student</h2>
+        <form action="{{ url_for('add_student') }}" method="POST" class="student-form">
+          <div class="form-row">
+            <label>
+              Student Name
+              <input type="text" name="name" placeholder="e.g. Riya Sharma" required />
+            </label>
+            <label>
+              Roll No
+              <input type="text" name="roll_no" placeholder="e.g. 111" required />
+            </label>
+          </div>
+          <div class="form-row three">
+            <label>
+              Math (0-100)
+              <input type="number" name="math" min="0" max="100" required />
+            </label>
+            <label>
+              Science (0-100)
+              <input type="number" name="science" min="0" max="100" required />
+            </label>
+            <label>
+              English (0-100)
+              <input type="number" name="english" min="0" max="100" required />
+            </label>
+          </div>
+          <div class="form-row three">
+            <label>
+              Computer (0-100)
+              <input type="number" name="computer" min="0" max="100" required />
+            </label>
+            <label>
+              History (0-100)
+              <input type="number" name="history" min="0" max="100" required />
+            </label>
+            <label>
+              Attendance (%)
+              <input type="number" name="attendance" min="0" max="100" required />
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary">Add Student</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Upload Class CSV</h2>
+        <p class="helper-text">
+          Upload a <code>.csv</code> file with columns:<br />
+          <code>name, roll_no, math, science, english, computer, history, attendance</code>
+        </p>
+        <form action="{{ url_for('upload_csv') }}" method="POST" enctype="multipart/form-data" class="upload-form">
+          <input type="file" name="file" accept=".csv" required />
+          <button type="submit" class="btn btn-primary">Upload &amp; Analyze</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Student Performance Table -->
+    <section class="panel">
+      <div class="table-header">
+        <h2>Student Records ({{ students|length }})</h2>
+        <div class="table-controls">
+          <input type="text" id="searchInput" placeholder="Search by name or roll no..." />
+          <select id="statusFilter">
+            <option value="ALL">All Status</option>
+            <option value="Pass">Pass</option>
+            <option value="Needs Attention">Needs Attention</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="studentTable">
+          <thead>
+            <tr>
+              <th>Roll</th>
+              <th>Name</th>
+              <th>Math</th>
+              <th>Science</th>
+              <th>English</th>
+              <th>Computer</th>
+              <th>History</th>
+              <th>Attendance</th>
+              <th>Average</th>
+              <th>Grade</th>
+              <th>Status</th>
+              <th>Insight</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in students %}
+            <tr data-status="{{ s.status }}">
+              <td>{{ s.roll_no }}</td>
+              <td class="bold">{{ s.name }}</td>
+              <td>{{ s.math }}</td>
+              <td>{{ s.science }}</td>
+              <td>{{ s.english }}</td>
+              <td>{{ s.computer }}</td>
+              <td>{{ s.history }}</td>
+              <td>{{ s.attendance }}%</td>
+              <td class="bold">{{ s.average }}%</td>
+              <td><span class="badge grade-{{ s.grade|replace('+', 'plus') }}">{{ s.grade }}</span></td>
+              <td>
+                <span class="badge {{ 'badge-pass' if s.status == 'Pass' else 'badge-warn' }}">
+                  {{ s.status }}
+                </span>
+              </td>
+              <td class="insight-cell">{{ s.insight }}</td>
+              <td>
+                <form action="{{ url_for('delete_student', row_index=s.index) }}" method="POST">
+                  <button type="submit" class="btn-delete" title="Delete student">Delete</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="13" class="empty-msg">No student records yet. Add a student or click Reset Sample Data!</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const subjectLabels = {{ stats.subject_averages.keys()|list|tojson }};
+    const subjectData = {{ stats.subject_averages.values()|list|tojson }};
+    const gradeLabels = {{ stats.grade_counts.keys()|list|tojson }};
+    const gradeData = {{ stats.grade_counts.values()|list|tojson }};
+
+    if (typeof Chart !== "undefined") {
+      new Chart(document.getElementById("subjectChart"), {
+        type: "bar",
+        data: {
+          labels: subjectLabels,
+          datasets: [{
+            label: "Average Score (%)",
+            data: subjectData,
+            backgroundColor: ["#4f46e5", "#0ea5e9", "#10b981", "#8b5cf6", "#f59e0b"],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100 } },
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      new Chart(document.getElementById("gradeChart"), {
+        type: "doughnut",
+        data: {
+          labels: gradeLabels,
+          datasets: [{
+            data: gradeData,
+            backgroundColor: ["#16a34a", "#22c55e", "#0ea5e9", "#f59e0b", "#fb923c", "#ef4444"]
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false
+        }
+      });
+    }
+
+    // Live Search and Filter
+    const searchInput = document.getElementById("searchInput");
+    const statusFilter = document.getElementById("statusFilter");
+    const rows = document.querySelectorAll("#studentTable tbody tr[data-status]");
+
+    function filterTable() {
+      const query = searchInput.value.toLowerCase();
+      const status = statusFilter.value;
+      rows.forEach((row) => {
+        const text = row.innerText.toLowerCase();
+        const rowStatus = row.getAttribute("data-status");
+        const matchesSearch = text.includes(query);
+        const matchesStatus = status === "ALL" || rowStatus === status;
+        row.style.display = matchesSearch && matchesStatus ? "" : "none";
+      });
+    }
+
+    searchInput.addEventListener("input", filterTable);
+    statusFilter.addEventListener("change", filterTable);
+  </script>
+</body>
+</html>
