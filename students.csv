@@ -1,4 +1,11 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
+name,roll_no,math,science,english,computer,history,attendance
+Aarav Sharma,101,92,88,85,95,80,94
+Priya Patel,102,78,82,90,84,86,91
+Rohan Verma,103,45,52,60,58,48,72
+Sneha Gupta,104,96,94,91,98,89,98
+Kabir Singh,105,34,38,42,40,30,65
+Ananya Nair,106,85,79,88,91,82,89
+Vikram Rao,107,64,70,68,75,62,80
+Meera Joshi,108,88,91,84,87,90,95
+Devansh Kumar,109,55,48,52,60,44,74
+Ishita Roy,110,72,76,81,79,74,86
